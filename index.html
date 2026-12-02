@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaRadar — Реальный поиск низких цен на кондиционеры</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-sm">❄</div>
+                <div>
+                    <span class="font-bold text-xl tracking-tight text-slate-900">ClimaRadar</span>
+                    <span class="hidden sm:inline-block ml-2 text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">Алматы</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <button id="scrape-btn" onclick="runParser()"
+                    class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5">
+                    <span>↻</span> <span id="scrape-btn-text">Собрать свежие цены</span>
+                </button>
+                <div id="api-status" class="hidden md:block text-xs font-medium px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+                    Проверка сервера...
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="mb-6">
+            <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">Сравнение цен на кондиционеры</h1>
+            <p class="text-slate-500 mt-1 text-sm sm:text-base">Актуальные предложения из базы данных магазинов</p>
+        </div>
+
+        <section class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Площадь помещения</label>
+                    <div class="grid grid-cols-5 gap-1.5" id="area-buttons">
+                        <button type="button" data-min="" data-max="" class="area-btn active bg-blue-600 text-white py-2 px-2 rounded-lg text-xs font-medium transition">Все</button>
+                        <button type="button" data-min="15" data-max="22" class="area-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-2 rounded-lg text-xs font-medium transition">до 20 м²</button>
+                        <button type="button" data-min="23" data-max="28" class="area-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-2 rounded-lg text-xs font-medium transition">до 25 м²</button>
+                        <button type="button" data-min="29" data-max="40" class="area-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-2 rounded-lg text-xs font-medium transition">до 35 м²</button>
+                        <button type="button" data-min="45" data-max="80" class="area-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-2 rounded-lg text-xs font-medium transition">50+ м²</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="brand-select" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Бренд</label>
+                    <select id="brand-select" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg p-2">
+                        <option value="">Все бренды</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="max-price" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Цена до (₸)</label>
+                    <input type="number" id="max-price" placeholder="Например, 250000" step="10000" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg p-2">
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <label class="inline-flex items-center cursor-pointer select-none">
+                        <input type="checkbox" id="inverter-checkbox" class="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded">
+                        <span class="ml-2 text-sm font-medium text-slate-700">Только инвертор</span>
+                    </label>
+                    <select id="sort-select" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg p-2">
+                        <option value="price_asc">Сначала самые дешевые</option>
+                        <option value="price_desc">Сначала дорогие</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <div class="flex items-center justify-between mb-4">
+            <p class="text-sm text-slate-600">Найдено моделей: <span id="results-count" class="font-bold text-slate-900">0</span></p>
+        </div>
+
+        <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </main>
+
+    <div id="detail-modal" class="fixed inset-0 z-50 hidden overflow-y-auto">
+        <div class="flex items-end sm:items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 transition-opacity"></div>
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+            <div class="relative inline-block align-bottom bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl w-full p-6">
+                <div class="flex justify-between items-start gap-4 border-b border-slate-100 pb-4">
+                    <div>
+                        <span id="modal-brand" class="text-xs font-bold uppercase tracking-wider text-blue-600">BRAND</span>
+                        <h3 id="modal-title" class="text-lg font-bold text-slate-900 mt-0.5">Название модели</h3>
+                    </div>
+                    <button id="close-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">✕</button>
+                </div>
+                <div class="mt-4">
+                    <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Предложения магазинов</h4>
+                    <div id="modal-offers-list" class="space-y-2.5 max-h-80 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "/api";
+        const state = { min_area: "", max_area: "", brand: "", max_price: "", is_inverter: false, sort_by: "price_asc" };
+
+        const formatPrice = (price) => new Intl.NumberFormat('ru-RU').format(price) + ' ₸';
+
+        function setApiStatus(online) {
+            const el = document.getElementById("api-status");
+            if (online) {
+                el.textContent = "● База данных подключена";
+                el.className = "hidden md:block text-xs font-medium px-3 py-1 rounded-full bg-emerald-50 text-emerald-700";
+            } else {
+                el.textContent = "● Ошибка связи с FastAPI";
+                el.className = "hidden md:block text-xs font-medium px-3 py-1 rounded-full bg-red-50 text-red-700";
+            }
+        }
+
+        async function runParser() {
+            const btn = document.getElementById("scrape-btn");
+            const txt = document.getElementById("scrape-btn-text");
+            btn.disabled = true;
+            btn.classList.add("opacity-70");
+            txt.textContent = "Парсинг магазинов (10-15 сек)...";
+
+            try {
+                const res = await fetch(`${API_BASE}/scrape`, { method: "POST" });
+                const data = await res.json();
+                alert(`Готово! Собрано и обновлено позиций: ${data.parsed_count}`);
+                await loadBrands();
+                await fetchConditioners();
+            } catch (err) {
+                alert("Ошибка при запуске парсера. Проверьте окно терминала с Python.");
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove("opacity-70");
+                txt.textContent = "Собрать свежие цены";
+            }
+        }
+
+        async function loadBrands() {
+            const select = document.getElementById("brand-select");
+            try {
+                const res = await fetch(`${API_BASE}/brands`);
+                if (!res.ok) throw new Error();
+                const brands = await res.json();
+                select.innerHTML = `<option value="">Все бренды</option>`;
+                brands.forEach(b => {
+                    const opt = document.createElement("option");
+                    opt.value = b; opt.textContent = b; select.appendChild(opt);
+                });
+                setApiStatus(true);
+            } catch {
+                setApiStatus(false);
+            }
+        }
+
+        async function fetchConditioners() {
+            const grid = document.getElementById("catalog-grid");
+            grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400">Поиск в базе данных...</div>`;
+
+            try {
+                const params = new URLSearchParams();
+                if (state.min_area) params.append("min_area", state.min_area);
+                if (state.max_area) params.append("max_area", state.max_area);
+                if (state.brand) params.append("brand", state.brand);
+                if (state.max_price) params.append("max_price", state.max_price);
+                if (state.is_inverter) params.append("is_inverter", "true");
+                params.append("sort_by", state.sort_by);
+
+                const res = await fetch(`${API_BASE}/conditioners?${params.toString()}`);
+                if (!res.ok) throw new Error();
+                const items = await res.json();
+                setApiStatus(true);
+                renderCards(items);
+            } catch {
+                setApiStatus(false);
+                grid.innerHTML = `
+                    <div class="col-span-full bg-red-50 border border-red-200 rounded-2xl p-8 text-center">
+                        <p class="text-red-700 font-bold">Сервер Python не запущен или страница открыта как файл</p>
+                        <p class="text-red-600 text-sm mt-1">Запустите <code>python -m uvicorn main:app --reload</code> и откройте <b>http://127.0.0.1:8000</b></p>
+                    </div>`;
+            }
+        }
+
+        function renderCards(items) {
+            const grid = document.getElementById("catalog-grid");
+            document.getElementById("results-count").textContent = items.length;
+
+            if (items.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl p-10 text-center border border-slate-200">
+                        <p class="text-slate-700 font-bold text-lg">В базе пока нет кондиционеров</p>
+                        <p class="text-slate-500 text-sm mt-1 mb-4">Нажмите зеленую кнопку «Собрать свежие цены» в правом верхнем углу, чтобы спарсить товары из магазина.</p>
+                    </div>`;
+                return;
+            }
+
+            grid.innerHTML = items.map(item => `
+                <article class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between hover:shadow-md transition">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span class="text-xs font-bold uppercase text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-md">${item.brand}</span>
+                            <span class="text-xs text-slate-400 font-mono">Арт: ${item.sku}</span>
+                        </div>
+                        <h2 class="font-bold text-slate-900 text-base mb-3">${item.full_name}</h2>
+                        <div class="flex flex-wrap gap-1.5 mb-5">
+                            ${item.area_sqm ? `<span class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-medium">До ${item.area_sqm} м² (${item.btu || ''} BTU)</span>` : ''}
+                            <span class="text-xs ${item.is_inverter ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'} px-2.5 py-1 rounded-lg font-medium">${item.is_inverter ? 'Инвертор' : 'On/Off'}</span>
+                        </div>
+                    </div>
+                    <div class="pt-4 border-t border-slate-100">
+                        <div class="flex items-baseline justify-between mb-1">
+                            <span class="text-xs text-slate-500">Лучшая цена:</span>
+                            <span class="text-xs font-medium text-emerald-600">в ${item.best_shop}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="text-2xl font-extrabold text-slate-900">${formatPrice(item.min_price)}</div>
+                            <button onclick="openOfferModal(${item.id})" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-xl transition cursor-pointer">Магазины (${item.offers_count})</button>
+                        </div>
+                    </div>
+                </article>
+            `).join("");
+        }
+
+        async function openOfferModal(conditionerId) {
+            const modal = document.getElementById("detail-modal");
+            const offersList = document.getElementById("modal-offers-list");
+            offersList.innerHTML = `<p class="text-sm text-slate-400 py-4 text-center">Загрузка...</p>`;
+            modal.classList.remove("hidden");
+
+            const res = await fetch(`${API_BASE}/conditioners/${conditionerId}`);
+            if (!res.ok) return;
+            const detail = await res.json();
+
+            document.getElementById("modal-brand").textContent = detail.brand;
+            document.getElementById("modal-title").textContent = detail.full_name;
+            offersList.innerHTML = detail.offers.map((offer, idx) => `
+                <div class="flex items-center justify-between p-3.5 rounded-xl border ${idx === 0 ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'}">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-900 text-sm">${offer.shop_name}</span>
+                            ${idx === 0 ? '<span class="text-[10px] font-bold uppercase bg-emerald-600 text-white px-2 py-0.5 rounded-full">Мин. цена</span>' : ''}
+                        </div>
+                        <span class="text-xs text-slate-400">Обновлено: ${new Date(offer.updated_at).toLocaleDateString('ru-RU')}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="font-bold text-base text-slate-900">${formatPrice(offer.price)}</span>
+                        <a href="${offer.url}" target="_blank" class="bg-slate-900 hover:bg-blue-600 text-white text-xs font-medium px-3.5 py-2 rounded-lg transition">В магазин ↗</a>
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        document.querySelectorAll(".area-btn").forEach(btn => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll(".area-btn").forEach(b => b.className = "area-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-2 rounded-lg text-xs font-medium transition");
+                btn.className = "area-btn active bg-blue-600 text-white py-2 px-2 rounded-lg text-xs font-medium transition";
+                state.min_area = btn.dataset.min; state.max_area = btn.dataset.max;
+                fetchConditioners();
+            });
+        });
+
+        document.getElementById("brand-select").addEventListener("change", e => { state.brand = e.target.value; fetchConditioners(); });
+        document.getElementById("max-price").addEventListener("input", e => { state.max_price = e.target.value; fetchConditioners(); });
+        document.getElementById("inverter-checkbox").addEventListener("change", e => { state.is_inverter = e.target.checked; fetchConditioners(); });
+        document.getElementById("sort-select").addEventListener("change", e => { state.sort_by = e.target.value; fetchConditioners(); });
+
+        const closeModal = () => document.getElementById("detail-modal").classList.add("hidden");
+        document.getElementById("close-modal").addEventListener("click", closeModal);
+        document.getElementById("modal-overlay").addEventListener("click", closeModal);
+
+        (async () => { await loadBrands(); await fetchConditioners(); })();
+    </script>
+</body>
+</html>
